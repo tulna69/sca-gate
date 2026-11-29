@@ -1,0 +1,144 @@
+name: sca-gate
+
+x-dd-env: &dd-env
+  DD_DATABASE_URL: postgresql://defectdojo:${POSTGRES_PASSWORD}@postgres:5432/defectdojo
+  DD_CELERY_BROKER_URL: redis://redis:6379/0
+  DD_SECRET_KEY: ${DD_SECRET_KEY}
+  DD_CREDENTIAL_AES_256_KEY: ${DD_CREDENTIAL_AES_256_KEY}
+  DD_ALLOWED_HOSTS: "*"
+  DD_DEBUG: "False"
+
+services:
+  # ---------------- DefectDojo ----------------
+  postgres:
+    image: postgres:18.6-alpine
+    environment:
+      POSTGRES_DB: defectdojo
+      POSTGRES_USER: defectdojo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [dd-pg:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U defectdojo"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  dd-init:
+    image: defectdojo/defectdojo-django:${DD_VERSION}
+    entrypoint: ["/wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/entrypoint-initializer.sh"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    environment:
+      <<: *dd-env
+      DD_INITIALIZE: "true"
+      DD_ADMIN_USER: ${DD_ADMIN_USER}
+      DD_ADMIN_PASSWORD: ${DD_ADMIN_PASSWORD}
+      DD_ADMIN_MAIL: admin@example.com
+      DD_ADMIN_FIRST_NAME: Admin
+      DD_ADMIN_LAST_NAME: User
+    restart: "no"
+
+  dd-uwsgi:
+    image: defectdojo/defectdojo-django:${DD_VERSION}
+    entrypoint: ["/wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/entrypoint-uwsgi.sh"]
+    depends_on:
+      dd-init: {condition: service_completed_successfully}
+    environment: *dd-env
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import socket;socket.create_connection(('127.0.0.1',3031),2)\""]
+      interval: 10s
+      retries: 30
+
+  dd-celery-worker:
+    image: defectdojo/defectdojo-django:${DD_VERSION}
+    entrypoint: ["/wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/entrypoint-celery-worker.sh"]
+    depends_on:
+      dd-init: {condition: service_completed_successfully}
+    environment: *dd-env
+
+  dd-celery-beat:
+    image: defectdojo/defectdojo-django:${DD_VERSION}
+    entrypoint: ["/wait-for-it.sh", "postgres:5432", "-t", "60", "--", "/entrypoint-celery-beat.sh"]
+    depends_on:
+      dd-init: {condition: service_completed_successfully}
+    environment: *dd-env
+
+  nginx:
+    image: defectdojo/defectdojo-nginx:${DD_VERSION}
+    depends_on: [dd-uwsgi]
+    environment:
+      NGINX_METRICS_ENABLED: "false"
+      DD_UWSGI_HOST: dd-uwsgi
+      DD_UWSGI_PORT: "3031"
+    ports: ["${DD_PORT}:8080"]
+
+  # ---------------- Scan tools (profile: tools) ----------------
+  syft:
+    image: ${SYFT_IMAGE}
+    profiles: [tools]
+    volumes:
+      - "${SRC_DIR:-.}:/src:ro"
+      - "${OUT_DIR:-./out}:/out"
+
+  grype:
+    image: ${GRYPE_IMAGE}
+    profiles: [tools]
+    environment:
+      GRYPE_DB_CACHE_DIR: /db
+      GRYPE_CHECK_FOR_APP_UPDATE: "false"
+    volumes: ["grype-db:/db", "${OUT_DIR:-./out}:/out"]
+
+  conftest:
+    image: ${CONFTEST_IMAGE}
+    profiles: [tools]
+    volumes: ["./policy:/policy:ro", "${OUT_DIR:-./out}:/out"]
+
+  gate:
+    image: python:3.14-alpine
+    profiles: [tools]
+    working_dir: /scripts
+    entrypoint: ["python", "-I", "/scripts/dd.py"]
+    environment:
+      DD_URL: ${DD_URL:-http://nginx:8080}
+      DD_TOKEN: ${DD_TOKEN:-}
+      DD_USER: ${DD_ADMIN_USER}
+      DD_PASSWORD: ${DD_ADMIN_PASSWORD}
+      DD_PRODUCT: ${DD_PRODUCT:-goof}
+      DD_ENGAGEMENT: ${DD_ENGAGEMENT}
+      SLA_SIMULATE_DAYS: ${SLA_SIMULATE_DAYS}
+      DUE_SOON_DAYS: ${DUE_SOON_DAYS:-3}
+      CI_BRANCH: ${CI_BRANCH:-}
+      CI_COMMIT: ${CI_COMMIT:-}
+      CI_BUILD: ${CI_BUILD:-}
+    volumes: ["./scripts:/scripts:ro", "${OUT_DIR:-./out}:/out"]
+
+  # ---------------- Jenkins local (profile: jenkins) ----------------
+  jenkins:
+    build: ./jenkins
+    profiles: [jenkins]
+    user: root                    # POC local: cần quyền dùng docker.sock của máy
+    ports: ["${JENKINS_PORT}:8080"]
+    environment:
+      JAVA_OPTS: -Djenkins.install.runSetupWizard=false
+      CASC_JENKINS_CONFIG: /casc/casc.yaml
+      SCA_HOME: ${SCA_HOME}       # đường dẫn tuyệt đối của repo, mount cùng đường dẫn để compose trong Jenkins thấy đúng file
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD}
+      JENKINS_PORT: ${JENKINS_PORT}
+      DD_TOKEN: ${DD_TOKEN:-}
+    volumes:
+      - jenkins-home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./jenkins:/casc:ro
+      - "${SCA_HOME}:${SCA_HOME}"
+
+volumes:
+  dd-pg:
+  grype-db:
+  jenkins-home:

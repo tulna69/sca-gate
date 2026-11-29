@@ -1,0 +1,6 @@
+configuration-as-code
+job-dsl
+workflow-aggregator
+credentials-binding
+ansicolor
+pipeline-stage-view

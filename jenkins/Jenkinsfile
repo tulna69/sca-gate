@@ -1,0 +1,34 @@
+pipeline {
+  agent any
+  options { disableConcurrentBuilds(); timeout(time: 30, unit: 'MINUTES'); ansiColor('xterm') }
+  environment {
+    DD_TOKEN  = credentials('dd-token')            // Jenkins che token trong log
+    CI_BRANCH = "${params.REF ?: params.MODE}"; CI_COMMIT = 'local'; CI_BUILD = "${env.BUILD_NUMBER}"
+  }
+  stages {
+    stage('Checkout') {
+      when { expression { params.REPO_URL } }      // trống = dùng SRC_DIR (thư mục cục bộ)
+      steps {
+        dir(env.SCA_HOME) {
+          sh '''
+            d=work/$SERVICE; rm -rf "$d"
+            git clone --quiet "$REPO_URL" "$d" && git -C "$d" checkout --quiet "$REF"
+            git -C "$d" log -1 --format='checkout: %h  %s  (%an, %ad)' --date=short
+          '''
+          script { env.CI_COMMIT = sh(returnStdout: true, script: "git -C work/$SERVICE rev-parse --short HEAD").trim() }
+        }
+      }
+    }
+    stage('Policy tests') { steps { dir(env.SCA_HOME) { sh './run.sh test' } } }
+    stage('SCA gate') {
+      steps {
+        dir(env.SCA_HOME) {
+          sh '''
+            if [ -n "$REPO_URL" ]; then export SRC_DIR=./work/$SERVICE; fi
+            ./run.sh scan "$SERVICE" "$MODE"
+          '''
+        }
+      }
+    }
+  }
+}

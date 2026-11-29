@@ -1,0 +1,40 @@
+# Jenkins Configuration as Code: dựng sẵn user, credential và 2 job. Không cần click trên UI.
+jenkins:
+  systemMessage: "SCA gate (local POC)"
+  numExecutors: 1            # 1 executor = build chạy tuần tự, không đè out/ của nhau
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: ${JENKINS_ADMIN_PASSWORD}
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+unclassified:
+  location:
+    url: http://localhost:${JENKINS_PORT}/
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: GLOBAL
+              id: dd-token
+              description: DefectDojo API token
+              secret: ${DD_TOKEN}
+jobs:
+  - script: |
+      pipelineJob('sca-gate') {
+        description('SCA gate theo service. MODE=pr: chỉ đọc DefectDojo. MODE=main: import + SLA.')
+        parameters {
+          stringParam('SERVICE', 'goof', 'Tên service = tên product trong DefectDojo (vd goof)')
+          choiceParam('MODE', ['pr', 'main'], 'pr = chỉ đọc; main = import + sync SLA + SLA gate')
+          stringParam('REPO_URL', '', 'URL repo Git của service (https://github.com/org/repo.git hoặc gitlab). Trống = dùng SRC_DIR (thư mục cục bộ)')
+          stringParam('REF', 'main', 'Branch / tag của PR hoặc bản release cần quét (dùng khi có REPO_URL)')
+          choiceParam('ENFORCE', ['1', '0'], '1 = chặn khi vi phạm; 0 = chỉ báo cáo (giai đoạn pilot)')
+          stringParam('SRC_DIR', '', 'Thư mục mã nguồn cục bộ cần quét (dùng khi không có REPO_URL)')
+          stringParam('SLA_SIMULATE_DAYS', '0', 'CHỈ ĐỂ DEMO: cộng N ngày vào tuổi finding khi tính SLA (không đổi dữ liệu). Production: luôn 0')
+        }
+        definition { cps { script(new File('/casc/Jenkinsfile').text); sandbox(true) } }
+      }

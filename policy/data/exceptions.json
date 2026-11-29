@@ -1,0 +1,15 @@
+{
+  "exceptions": [
+    {
+      "id": "CVE-0000-00000",
+      "package": "example",
+      "service": "goof",
+      "reason": "Ví dụ: không reachable từ code path công khai",
+      "mitigation": "WAF rule block + tắt endpoint /legacy (P0/P1 bắt buộc có)",
+      "approved_by": "security-team",
+      "ticket": "SEC-1234",
+      "created": "2026-11-18",
+      "expires": "2026-11-25"
+    }
+  ]
+}

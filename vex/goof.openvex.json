@@ -1,0 +1,18 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://sca-gate.local/vex/goof/1",
+  "author": "security-team",
+  "role": "Security Engineer",
+  "timestamp": "2026-11-28T09:00:00Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": { "name": "CVE-2019-10744", "aliases": ["GHSA-jf85-cpcp-j695"] },
+      "products": [ { "@id": "pkg:npm/lodash@4.17.4" }, { "@id": "pkg:npm/lodash@4.17.10" } ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Lỗi nằm ở _.defaultsDeep. Đã tìm trong mã ứng dụng và 614 package do npm ci cài: không nơi nào ngoài lodash gọi defaultsDeep. Ticket SEC-2050.",
+      "timestamp": "2026-11-28T09:00:00Z"
+    }
+  ]
+}
