@@ -1,6 +1,6 @@
 # Risk-based SCA Security Gate (syft + grype + conftest + DefectDojo + Jenkins)
 
-Tutorial PDF (22 trang: kiến trúc, sơ đồ BPMN, VEX, 10 kịch bản thực chiến với log build thật): `docs/SCA-Security-Gate-Tutorial.pdf`
+Tài liệu PDF (22 trang: kiến trúc, sơ đồ BPMN, VEX, 10 kịch bản thực chiến với log build thật): `docs/SCA-Security-Gate.pdf`
 
 **Phạm vi hiện tại: quét lockfile ở PR và khi merge, dev sở hữu mọi finding.** Quét container image nằm ngoài phạm vi.
 
